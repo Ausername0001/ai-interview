@@ -1,0 +1,1 @@
+我平时主要使用Python进行开发，后端框架使用FastAPI，数据库使用MySQL和Redis。深度学习方面使用PyTorch和TensorFlow，也了解Transformer、Attention机制。
