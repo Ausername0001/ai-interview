@@ -4,87 +4,120 @@
     <div class="page-header">
       <div>
         <h2>简历管理</h2>
-        <p>查看候选人提交的简历及面试情况</p>
+        <p>管理候选人上传的简历档案，同一份简历只保留一条记录</p>
       </div>
 
-      <el-button type="primary" @click="loadSessions">
+      <el-button type="primary" :loading="loading" @click="loadResumes">
         刷新列表
       </el-button>
     </div>
 
     <el-card shadow="never">
+      <div class="list-info">
+        共 {{ resumes.length }} 份简历
+      </div>
+
       <el-table
         v-loading="loading"
-        :data="sessions"
+        :data="resumes"
         stripe
         style="width: 100%"
         empty-text="暂无候选人简历"
       >
         <el-table-column
-          prop="candidate_name"
-          label="候选人"
-          min-width="140"
+          prop="filename"
+          label="简历文件名"
+          min-width="220"
+          show-overflow-tooltip
         />
 
         <el-table-column
-          prop="position"
-          label="应聘岗位"
-          min-width="140"
-        />
-
-        <el-table-column
-          prop="started_at"
-          label="上传/面试时间"
-          min-width="180"
-        />
-
-        <el-table-column
-          label="面试状态"
-          width="120"
+          prop="uploaded_at"
+          label="上传时间"
+          min-width="190"
         >
           <template #default="{ row }">
-            <el-tag :type="row.completed ? 'success' : 'warning'">
-              {{ row.completed ? '已完成' : '进行中' }}
-            </el-tag>
+            {{ formatDate(row.uploaded_at) }}
           </template>
         </el-table-column>
 
         <el-table-column
-          label="操作"
-          width="120"
-          fixed="right"
+          prop="interview_count"
+          label="关联面试次数"
+          width="130"
         >
+          <template #default="{ row }">
+            <el-tag type="info">
+              {{ row.interview_count }} 次
+            </el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="操作" width="120" fixed="right">
           <template #default="{ row }">
             <el-button
               type="primary"
               link
-              @click="viewInterview(row)"
+              @click="viewResume(row)"
             >
-              查看面试
+              查看简历
             </el-button>
           </template>
         </el-table-column>
       </el-table>
     </el-card>
+
+    <el-dialog
+      v-model="dialogVisible"
+      title="简历详情"
+      width="700px"
+      destroy-on-close
+    >
+      <div v-if="selectedResume" class="resume-detail">
+        <div class="resume-meta">
+          <div>
+            <span class="meta-label">文件名：</span>
+            {{ selectedResume.filename }}
+          </div>
+          <div>
+            <span class="meta-label">上传时间：</span>
+            {{ formatDate(selectedResume.uploaded_at) }}
+          </div>
+        </div>
+
+        <el-divider />
+
+        <div class="resume-content">
+          {{ selectedResume.resume_text }}
+        </div>
+      </div>
+
+      <template #footer>
+        <el-button @click="dialogVisible = false">
+          关闭
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 
-const router = useRouter()
-const sessions = ref([])
+const resumes = ref([])
 const loading = ref(false)
 
-async function loadSessions() {
+const dialogVisible = ref(false)
+const selectedResume = ref(null)
+
+async function loadResumes() {
   loading.value = true
 
   try {
-    const response = await axios.get('/api/sessions')
-    sessions.value = response.data.sessions || []
+    const response = await axios.get('/api/resumes')
+    resumes.value = response.data.resumes || []
   } catch (error) {
     console.error('获取简历列表失败：', error)
     ElMessage.error(
@@ -95,12 +128,32 @@ async function loadSessions() {
   }
 }
 
-function viewInterview(row) {
-  router.push(`/admin/reports/${row.session_id}`)
+async function viewResume(row) {
+  try {
+    const response = await axios.get(
+      `/api/resume/${row.resume_id}`
+    )
+
+    selectedResume.value = response.data
+    dialogVisible.value = true
+  } catch (error) {
+    console.error('获取简历详情失败：', error)
+    ElMessage.error(
+      error.response?.data?.detail || '获取简历详情失败'
+    )
+  }
+}
+
+function formatDate(value) {
+  if (!value) return '-'
+
+  return new Date(value).toLocaleString('zh-CN', {
+    hour12: false
+  })
 }
 
 onMounted(() => {
-  loadSessions()
+  loadResumes()
 })
 </script>
 
@@ -113,6 +166,7 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 16px;
   margin-bottom: 24px;
 }
 
@@ -125,6 +179,34 @@ onMounted(() => {
 .page-header p {
   margin: 0;
   color: #909399;
+  font-size: 14px;
+}
+
+.list-info {
+  margin-bottom: 16px;
+  color: #606266;
+  font-size: 14px;
+}
+
+.resume-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: #606266;
+  font-size: 14px;
+}
+
+.meta-label {
+  color: #909399;
+}
+
+.resume-content {
+  max-height: 450px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+  color: #303133;
   font-size: 14px;
 }
 </style>

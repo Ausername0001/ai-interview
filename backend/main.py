@@ -1,6 +1,6 @@
 
 # backend/main.py
-
+import hashlib
 import os
 import uuid
 import json
@@ -16,6 +16,10 @@ from fastapi import (
     UploadFile,
     File
 )
+
+from fastapi.responses import Response, StreamingResponse
+import base64
+
 from openai import (
     OpenAI,
     APIConnectionError,
@@ -41,7 +45,11 @@ from database import (
     save_session,
     get_session_from_db,
     get_all_sessions,
-    delete_session_from_db
+    delete_session_from_db,
+    save_resume,
+    get_all_resumes,
+    get_resume,
+    delete_resume
 )
 
 # ==========================================
@@ -51,7 +59,7 @@ from database import (
 env_path = Path(__file__).resolve().parent / ".env"
 load_dotenv(env_path)
 
-DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY")
+DLP_API_KEY = os.getenv("DLP_API_KEY")
 
 app = FastAPI(
     title="AI Interviewer",
@@ -69,11 +77,12 @@ def startup_event():
 # ==========================================
 
 class SessionRequest(BaseModel):
-
     resume_text: str = Field(
         min_length=1,
         max_length=20000
     )
+
+    resume_id: str | None = None
 
 
 class ChatRequest(BaseModel):
@@ -85,6 +94,11 @@ class ChatRequest(BaseModel):
         max_length=10000
     )
 
+class SpeechRequest(BaseModel):
+    text: str = Field(
+        min_length=1,
+        max_length=5000
+    )
 
 # ==========================================
 # 3. 会话存储
@@ -116,22 +130,191 @@ def load_session(session_id):
 
 def get_client():
 
-    if not DEEPSEEK_API_KEY:
-
+    if not DLP_API_KEY:
         raise HTTPException(
             status_code=500,
-            detail="未配置 DEEPSEEK_API_KEY，请检查 backend/.env"
+            detail="未配置 DLP_API_KEY，请检查 backend/.env"
         )
 
     return OpenAI(
-        api_key=DEEPSEEK_API_KEY,
-        base_url="https://api.deepseek.com"
+        api_key=DLP_API_KEY,
+        base_url="https://api.aiapbot.com/v1"
     )
-
 
 # ==========================================
 # 5. 通用模型调用
 # ==========================================
+
+
+# ==========================================
+# 5. 语音服务：ASR 和 TTS
+# ==========================================
+
+@app.post("/speech/asr")
+async def speech_asr(file: UploadFile = File(...)):
+    """
+    接收浏览器录音，通过 Qwen3-ASR-Flash 进行流式识别。
+    """
+
+    try:
+        audio_bytes = await file.read()
+
+        if not audio_bytes:
+            raise HTTPException(
+                status_code=400,
+                detail="上传的音频为空"
+            )
+
+        # 限制音频大小为 20 MB
+        if len(audio_bytes) > 20 * 1024 * 1024:
+            raise HTTPException(
+                status_code=413,
+                detail="音频文件不能超过 20 MB"
+            )
+
+        # 获取上传音频的 MIME 类型
+        mime_type = (
+            file.content_type or "audio/wav"
+        ).split(";")[0].strip()
+
+        # 构造 Base64 Data URI
+        audio_base64 = base64.b64encode(
+            audio_bytes
+        ).decode("utf-8")
+
+        data_uri = (
+            f"data:{mime_type};base64,{audio_base64}"
+        )
+
+        client = get_client()
+
+        def generate():
+            try:
+                stream = client.chat.completions.create(
+                    model="lf/qwen3-asr-flash",
+                    messages=[
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "input_audio",
+                                    "input_audio": {
+                                        "data": data_uri
+                                    }
+                                }
+                            ]
+                        }
+                    ],
+                    stream=True,
+                    extra_body={
+                        "asr_options": {
+                            "language": "zh",
+                            "enable_itn": False
+                        }
+                    }
+                )
+
+                for chunk in stream:
+                    if not chunk.choices:
+                        continue
+
+                    content = chunk.choices[0].delta.content
+
+                    if content:
+                        event_data = json.dumps(
+                            {"text": content},
+                            ensure_ascii=False
+                        )
+
+                        yield f"data: {event_data}\n\n"
+
+                yield "data: [DONE]\n\n"
+
+            except Exception as e:
+                print("ASR 流式识别失败：", str(e))
+
+                event_data = json.dumps(
+                    {"error": "语音识别失败，请重试"},
+                    ensure_ascii=False
+                )
+
+                yield f"data: {event_data}\n\n"
+
+        return StreamingResponse(
+            generate(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no"
+            }
+        )
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        print("ASR 请求失败：", str(e))
+
+        raise HTTPException(
+            status_code=502,
+            detail="语音识别服务调用失败"
+        )
+
+    finally:
+        await file.close()
+
+
+@app.post("/speech/tts")
+def speech_tts(request: SpeechRequest):
+    """
+    使用 CosyVoice 生成 AI 面试官语音，返回 MP3。
+    """
+
+    text = request.text.strip()
+
+    if not text:
+        raise HTTPException(
+            status_code=400,
+            detail="合成文本不能为空"
+        )
+
+    try:
+        client = get_client()
+
+        response = client.audio.speech.create(
+            model="lf/cosyvoice-v3.5-flash",
+            input=text,
+            voice="alloy",
+            response_format="mp3"
+        )
+
+        audio_bytes = response.content
+
+        if not audio_bytes:
+            raise HTTPException(
+                status_code=502,
+                detail="语音合成结果为空"
+            )
+
+        return Response(
+            content=audio_bytes,
+            media_type="audio/mpeg",
+            headers={
+                "Cache-Control": "no-store"
+            }
+        )
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        print("TTS 语音合成失败：", str(e))
+
+        raise HTTPException(
+            status_code=502,
+            detail="语音合成失败，请稍后重试"
+        )
+
 
 
 def call_deepseek(messages, json_mode=False):
@@ -139,10 +322,10 @@ def call_deepseek(messages, json_mode=False):
     client = get_client()
 
     params = {
-        "model": "deepseek-flash",
+        "model": "lf/deepseek-v4-pro",
         "messages": messages,
         "stream": False,
-        "max_tokens": 20480
+        "max_completion_tokens": 20480
     }
 
     # 启用 JSON 模式
@@ -154,33 +337,43 @@ def call_deepseek(messages, json_mode=False):
     try:
         response = client.chat.completions.create(**params)
 
+        if not response.choices:
+            raise HTTPException(
+                status_code=502,
+                detail="中转站未返回有效的模型响应"
+            )
+
         choice = response.choices[0]
         answer = choice.message.content
 
-        print("\n========== DeepSeek API 响应 ==========")
+        print("\n========== 模型 API 响应 ==========")
+        print("模型:", "lf/deepseek-v4-pro")
         print("JSON模式:", json_mode)
         print("Finish reason:", choice.finish_reason)
         print("Usage:", response.usage)
         print("返回内容:", repr(answer))
-        print("=======================================\n")
+        print("===================================\n")
 
-        # 检查返回内容
+        # 检查输出是否为空
         if answer is None or not answer.strip():
             raise HTTPException(
                 status_code=502,
-                detail="DeepSeek 模型返回内容为空，请重试"
+                detail="模型返回内容为空，请重试"
             )
 
-        # 如果输出达到 Token 上限，记录警告
+        # 检查是否达到 Token 上限
         if choice.finish_reason == "length":
-            print("警告：模型输出达到 Token 上限，内容可能不完整")
+            raise HTTPException(
+                status_code=502,
+                detail="模型输出达到 Token 上限，内容可能不完整，请调整输出长度"
+            )
 
         return answer.strip()
 
     except AuthenticationError:
         raise HTTPException(
             status_code=401,
-            detail="DeepSeek API Key 无效"
+            detail="中转站 API Key 无效或认证失败"
         )
 
     except RateLimitError:
@@ -192,8 +385,9 @@ def call_deepseek(messages, json_mode=False):
     except APIConnectionError:
         raise HTTPException(
             status_code=503,
-            detail="无法连接 DeepSeek API，请检查网络"
+            detail="无法连接中转站 API，请检查网络或中转站服务状态"
         )
+
 
 # ==========================================
 # 6. 生成面试回复
@@ -398,33 +592,60 @@ def health_check():
 
 @app.post("/resume/parse")
 async def upload_resume(file: UploadFile = File(...)):
-
     try:
-
         filename = file.filename or ""
 
         file_bytes = await file.read()
 
+        if not file_bytes:
+            raise HTTPException(
+                status_code=400,
+                detail="上传的文件为空"
+            )
+
+        # 解析简历
         resume_text = parse_resume(
             filename,
             file_bytes
         )
 
+        # 计算文件 SHA-256 哈希
+        file_hash = hashlib.sha256(
+            file_bytes
+        ).hexdigest()
+
+        # 保存简历，自动进行重复文件检查
+        resume = save_resume(
+            filename,
+            file_hash,
+            resume_text
+        )
+
         return {
-            "filename": filename,
-            "resume_text": resume_text,
-            "length": len(resume_text),
-            "message": "简历解析成功"
+            "resume_id": resume["resume_id"],
+            "filename": resume["filename"],
+            "resume_text": resume["resume_text"],
+            "length": len(resume["resume_text"]),
+            "uploaded_at": resume["uploaded_at"],
+            "is_duplicate": resume["is_duplicate"],
+            "message": (
+                "该简历已存在，无需重复保存"
+                if resume["is_duplicate"]
+                else "简历解析并保存成功"
+            )
         }
 
-    except ValueError as e:
+    except HTTPException:
+        raise
 
+    except ValueError as e:
         raise HTTPException(
             status_code=400,
             detail=str(e)
         )
 
     except Exception as e:
+        print("简历上传失败：", str(e))
 
         raise HTTPException(
             status_code=500,
@@ -432,9 +653,61 @@ async def upload_resume(file: UploadFile = File(...)):
         )
 
     finally:
-
         await file.close()
 
+
+# ==========================================
+# 简历管理接口
+# ==========================================
+
+@app.get("/resumes")
+def list_resumes():
+    """获取全部简历档案。"""
+
+    records = get_all_resumes()
+
+    return {
+        "total": len(records),
+        "resumes": records
+    }
+
+
+@app.get("/resume/{resume_id}")
+def get_resume_detail(resume_id: str):
+    """获取指定简历的详细内容。"""
+
+    resume = get_resume(resume_id)
+
+    if resume is None:
+        raise HTTPException(
+            status_code=404,
+            detail="简历不存在"
+        )
+
+    return resume
+
+
+@app.delete("/resume/{resume_id}")
+def remove_resume(resume_id: str):
+    """删除未关联任何面试的简历。"""
+
+    result = delete_resume(resume_id)
+
+    if result == "not_found":
+        raise HTTPException(
+            status_code=404,
+            detail="简历不存在"
+        )
+
+    if result == "has_interviews":
+        raise HTTPException(
+            status_code=409,
+            detail="该简历已关联面试记录，不能删除"
+        )
+
+    return {
+        "message": "简历删除成功"
+    }
 
 # ==========================================
 # 11. 创建面试会话
@@ -442,8 +715,19 @@ async def upload_resume(file: UploadFile = File(...)):
 
 @app.post("/session")
 def create_session(request: SessionRequest):
-
     resume_text = request.resume_text.strip()
+
+    # 如果前端传入 resume_id，则以数据库中的简历内容为准
+    if request.resume_id:
+        resume_record = get_resume(request.resume_id)
+
+        if resume_record is None:
+            raise HTTPException(
+                status_code=404,
+                detail="关联的简历不存在，请重新上传"
+            )
+
+        resume_text = resume_record["resume_text"]
 
     if not resume_text:
 
@@ -461,6 +745,7 @@ def create_session(request: SessionRequest):
 
     # 记录创建时间
     session["started_at"] = datetime.now().isoformat()
+    session["resume_id"] = request.resume_id
 
     # 固定开场话术
     opening = (

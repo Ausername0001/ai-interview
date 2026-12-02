@@ -4,15 +4,19 @@
     <div class="page-header">
       <div>
         <h2>面试记录</h2>
-        <p>查看所有候选人的历史面试记录</p>
+        <p>查看每一次面试的状态、对话记录和面试报告</p>
       </div>
 
-      <el-button type="primary" @click="loadSessions">
+      <el-button type="primary" :loading="loading" @click="loadSessions">
         刷新列表
       </el-button>
     </div>
 
     <el-card shadow="never">
+      <div class="list-info">
+        共 {{ sessions.length }} 条面试记录
+      </div>
+
       <el-table
         v-loading="loading"
         :data="sessions"
@@ -35,8 +39,12 @@
         <el-table-column
           prop="started_at"
           label="面试时间"
-          min-width="180"
-        />
+          min-width="190"
+        >
+          <template #default="{ row }">
+            {{ formatDate(row.started_at) }}
+          </template>
+        </el-table-column>
 
         <el-table-column
           prop="total_turns"
@@ -44,10 +52,7 @@
           width="110"
         />
 
-        <el-table-column
-          label="面试状态"
-          width="120"
-        >
+        <el-table-column label="面试状态" width="110">
           <template #default="{ row }">
             <el-tag :type="row.completed ? 'success' : 'warning'">
               {{ row.completed ? '已完成' : '进行中' }}
@@ -55,10 +60,7 @@
           </template>
         </el-table-column>
 
-        <el-table-column
-          label="报告状态"
-          width="120"
-        >
+        <el-table-column label="报告状态" width="110">
           <template #default="{ row }">
             <el-tag :type="row.has_summary ? 'success' : 'info'">
               {{ row.has_summary ? '已生成' : '未生成' }}
@@ -66,14 +68,18 @@
           </template>
         </el-table-column>
 
-        <el-table-column
-          label="操作"
-          width="120"
-          fixed="right"
-        >
+        <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
             <el-button
               type="primary"
+              link
+              @click="viewInterview(row)"
+            >
+              查看详情
+            </el-button>
+
+            <el-button
+              type="success"
               link
               :disabled="!row.has_summary"
               @click="viewReport(row)"
@@ -94,6 +100,7 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
+
 const sessions = ref([])
 const loading = ref(false)
 
@@ -113,8 +120,20 @@ async function loadSessions() {
   }
 }
 
+function viewInterview(row) {
+  router.push(`/admin/interviews/${row.session_id}`)
+}
+
 function viewReport(row) {
   router.push(`/admin/reports/${row.session_id}`)
+}
+
+function formatDate(value) {
+  if (!value) return '-'
+
+  return new Date(value).toLocaleString('zh-CN', {
+    hour12: false
+  })
 }
 
 onMounted(() => {
@@ -131,6 +150,7 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 16px;
   margin-bottom: 24px;
 }
 
@@ -143,6 +163,12 @@ onMounted(() => {
 .page-header p {
   margin: 0;
   color: #909399;
+  font-size: 14px;
+}
+
+.list-info {
+  margin-bottom: 16px;
+  color: #606266;
   font-size: 14px;
 }
 </style>

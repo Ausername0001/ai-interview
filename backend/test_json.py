@@ -44,7 +44,7 @@ reply：面试官对候选人说的话。
 
     try:
         response = client.chat.completions.create(
-            model="deepseek-flash",
+            model="lf/deepseek-v4-pro",
             messages=messages,
             response_format={"type": "json_object"},
             stream=False,

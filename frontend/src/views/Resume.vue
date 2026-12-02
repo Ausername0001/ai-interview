@@ -4,7 +4,7 @@
     <!-- 页面标题 -->
     <div class="page-header">
       <div>
-        <h2>简历管理</h2>
+        <h2>简历上传</h2>
         <p>上传候选人简历，自动提取简历文本信息</p>
       </div>
     </div>
@@ -73,6 +73,9 @@
           <el-icon><DocumentChecked /></el-icon>
           <span>简历解析结果</span>
           <el-tag type="success">解析成功</el-tag>
+          <el-tag v-if="resumeResult.is_duplicate" type="info">
+            已存在的简历
+          </el-tag>
         </div>
       </template>
 
@@ -85,7 +88,7 @@
           {{ resumeResult.length }} 字符
         </el-descriptions-item>
 
-        <el-descriptions-item label="处理状态" :span="2">
+        <el-descriptions-item label="保存状态" :span="2">
           {{ resumeResult.message }}
         </el-descriptions-item>
       </el-descriptions>
@@ -113,9 +116,10 @@
         <el-button
           type="primary"
           :loading="creatingSession"
+          :disabled="creatingSession"
           @click="createInterviewSession"
->
-          创建 AI 面试）
+        >
+          创建 AI 面试
         </el-button>
       </div>
     </el-card>
@@ -136,6 +140,7 @@ import {
 
 const fileInput = ref(null)
 const router = useRouter()
+
 const creatingSession = ref(false)
 const selectedFile = ref(null)
 const loading = ref(false)
@@ -143,16 +148,17 @@ const resumeResult = ref(null)
 
 // 打开文件选择窗口
 function selectFile() {
-  fileInput.value.click()
+  fileInput.value?.click()
 }
 
 // 选择文件后的检查
 function handleFileChange(event) {
-  const file = event.target.files[0]
+  const file = event.target.files?.[0]
 
   if (!file) return
 
   const fileName = file.name.toLowerCase()
+
   const isValidType =
     fileName.endsWith('.pdf') ||
     fileName.endsWith('.docx')
@@ -176,7 +182,11 @@ function handleFileChange(event) {
 // 移除文件
 function clearFile() {
   selectedFile.value = null
-  fileInput.value.value = ''
+  resumeResult.value = null
+
+  if (fileInput.value) {
+    fileInput.value.value = ''
+  }
 }
 
 // 上传并解析简历
@@ -187,8 +197,6 @@ async function uploadResume() {
   }
 
   const formData = new FormData()
-
-  // 字段名称必须与后端的 file 参数一致
   formData.append('file', selectedFile.value)
 
   loading.value = true
@@ -207,12 +215,11 @@ async function uploadResume() {
   } catch (error) {
     console.error('简历上传失败：', error)
 
-    const errorMessage =
+    ElMessage.error(
       error.response?.data?.detail ||
       error.message ||
       '上传失败，请检查后端服务'
-
-    ElMessage.error(errorMessage)
+    )
   } finally {
     loading.value = false
   }
@@ -224,16 +231,22 @@ async function copyResumeText() {
     await navigator.clipboard.writeText(
       resumeResult.value.resume_text
     )
+
     ElMessage.success('简历文本已复制')
   } catch {
     ElMessage.error('复制失败，请手动复制')
   }
 }
 
-// 根据解析后的简历创建 AI 面试会话
+// 根据简历创建 AI 面试会话
 async function createInterviewSession() {
   if (!resumeResult.value?.resume_text) {
     ElMessage.warning('请先成功解析一份简历')
+    return
+  }
+
+  if (!resumeResult.value?.resume_id) {
+    ElMessage.error('未获取到简历档案编号，请重新上传简历')
     return
   }
 
@@ -241,6 +254,7 @@ async function createInterviewSession() {
 
   try {
     const response = await axios.post('/api/session', {
+      resume_id: resumeResult.value.resume_id,
       resume_text: resumeResult.value.resume_text
     })
 
@@ -251,6 +265,7 @@ async function createInterviewSession() {
       `interview_${data.session_id}`,
       JSON.stringify({
         filename: resumeResult.value.filename,
+        resume_id: resumeResult.value.resume_id,
         answer: data.answer,
         stage: data.stage,
         stage_name: data.stage_name
@@ -259,7 +274,7 @@ async function createInterviewSession() {
 
     ElMessage.success('面试会话创建成功')
 
-    // 跳转到对应的面试页面
+    // 跳转到候选人面试页面
     router.push(`/interview/${data.session_id}`)
 
   } catch (error) {
@@ -273,7 +288,6 @@ async function createInterviewSession() {
     creatingSession.value = false
   }
 }
-
 </script>
 
 <style scoped>
@@ -345,6 +359,7 @@ async function createInterviewSession() {
   margin-top: 20px;
   color: #606266;
   font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
 .upload-button {

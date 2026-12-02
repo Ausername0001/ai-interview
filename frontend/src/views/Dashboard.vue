@@ -5,27 +5,66 @@
     <div class="page-header">
       <div>
         <h2>工作台</h2>
-        <p>欢迎使用 AI 智能面试官系统</p>
+        <p>AI 智能面试官系统数据总览</p>
       </div>
-      <el-button type="primary" @click="goToResume">
-        <el-icon><Upload /></el-icon>
-        上传简历
+
+      <el-button
+        :loading="loading"
+        @click="loadStatistics"
+      >
+        <el-icon><Refresh /></el-icon>
+        刷新数据
       </el-button>
     </div>
 
-    <!-- 数据统计 -->
-    <el-row :gutter="20" class="statistics">
-      <el-col :span="6" v-for="item in statistics" :key="item.title">
+    <!-- 核心数据统计 -->
+    <el-row :gutter="24" class="statistics">
+      <!-- 简历数量 -->
+      <el-col :xs="24" :sm="12">
         <el-card shadow="hover" class="stat-card">
           <div class="stat-content">
             <div>
-              <p class="stat-title">{{ item.title }}</p>
-              <h2>{{ item.value }}</h2>
-              <span>{{ item.description }}</span>
+              <p class="stat-title">简历数量</p>
+
+              <h2>
+                <span v-if="loading">--</span>
+                <span v-else>{{ resumeCount }}</span>
+              </h2>
+
+              <span class="stat-description">
+                系统已存储的简历总数
+              </span>
             </div>
-            <div class="stat-icon" :style="{ background: item.bg }">
-              <el-icon :size="26" :color="item.color">
-                <component :is="item.icon" />
+
+            <div class="stat-icon resume-icon">
+              <el-icon :size="30">
+                <Document />
+              </el-icon>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+
+      <!-- 面试数量 -->
+      <el-col :xs="24" :sm="12">
+        <el-card shadow="hover" class="stat-card">
+          <div class="stat-content">
+            <div>
+              <p class="stat-title">面试数量</p>
+
+              <h2>
+                <span v-if="loading">--</span>
+                <span v-else>{{ interviewCount }}</span>
+              </h2>
+
+              <span class="stat-description">
+                系统累计创建的面试总数
+              </span>
+            </div>
+
+            <div class="stat-icon interview-icon">
+              <el-icon :size="30">
+                <ChatDotRound />
               </el-icon>
             </div>
           </div>
@@ -33,85 +72,17 @@
       </el-col>
     </el-row>
 
-    <!-- 快捷操作 -->
-    <el-card shadow="never" class="section-card">
-      <template #header>
-        <div class="card-header">
-          <span>快捷操作</span>
-        </div>
-      </template>
+    <!-- 数据加载错误提示 -->
+    <el-alert
+      v-if="errorMessage"
+      :title="errorMessage"
+      type="error"
+      show-icon
+      :closable="false"
+      class="error-alert"
+    />
 
-      <el-row :gutter="20">
-        <el-col :span="8">
-          <div class="quick-item" @click="goToResume">
-            <el-icon :size="28" color="#409EFF">
-              <Upload />
-            </el-icon>
-            <div>
-              <h3>上传简历</h3>
-              <p>上传候选人简历并自动解析</p>
-            </div>
-          </div>
-        </el-col>
-
-        <el-col :span="8">
-          <div class="quick-item" @click="goToInterview">
-            <el-icon :size="28" color="#67C23A">
-              <ChatDotRound />
-            </el-icon>
-            <div>
-              <h3>开始面试</h3>
-              <p>创建 AI 面试会话</p>
-            </div>
-          </div>
-        </el-col>
-
-        <el-col :span="8">
-          <div class="quick-item" @click="goToReport">
-            <el-icon :size="28" color="#E6A23C">
-              <Document />
-            </el-icon>
-            <div>
-              <h3>查看报告</h3>
-              <p>查看历史面试评价</p>
-            </div>
-          </div>
-        </el-col>
-      </el-row>
-    </el-card>
-
-    <!-- 最近面试 -->
-    <el-card shadow="never" class="section-card">
-      <template #header>
-        <div class="card-header">
-          <span>最近面试</span>
-          <el-button text type="primary" @click="goToReport">
-            查看全部
-          </el-button>
-        </div>
-      </template>
-
-      <el-table :data="recentInterviews" style="width: 100%">
-        <el-table-column prop="name" label="候选人" />
-        <el-table-column prop="position" label="应聘岗位" />
-        <el-table-column prop="date" label="面试时间" />
-        <el-table-column label="面试状态">
-          <template #default="scope">
-            <el-tag :type="scope.row.status === '已完成' ? 'success' : 'warning'">
-              {{ scope.row.status }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="120">
-          <template #default>
-            <el-button text type="primary" @click="goToReport">
-              查看详情
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
-
+    <!-- 页面底部 -->
     <div class="footer-tip">
       AI 智能面试官 · 智能招聘与面试管理平台
     </div>
@@ -119,88 +90,81 @@
 </template>
 
 <script setup>
-import { useRouter } from 'vue-router'
+import { ref, onMounted } from 'vue'
+import axios from 'axios'
+import { ElMessage } from 'element-plus'
+
 import {
-  Upload,
-  ChatDotRound,
   Document,
-  User,
-  DataAnalysis,
-  CircleCheck,
-  Clock
+  ChatDotRound,
+  Refresh
 } from '@element-plus/icons-vue'
 
-const router = useRouter()
+// ==========================================
+// 一、统计数据
+// ==========================================
 
-// 第一版使用模拟统计数据
-const statistics = [
-  {
-    title: '面试总数',
-    value: 128,
-    description: '累计面试次数',
-    icon: DataAnalysis,
-    color: '#409EFF',
-    bg: '#ecf5ff'
-  },
-  {
-    title: '候选人数',
-    value: 96,
-    description: '累计候选人数量',
-    icon: User,
-    color: '#67C23A',
-    bg: '#f0f9eb'
-  },
-  {
-    title: '已完成面试',
-    value: 86,
-    description: '已生成面试报告',
-    icon: CircleCheck,
-    color: '#E6A23C',
-    bg: '#fdf6ec'
-  },
-  {
-    title: '待处理面试',
-    value: 10,
-    description: '等待继续处理',
-    icon: Clock,
-    color: '#909399',
-    bg: '#f4f4f5'
+const resumeCount = ref(0)
+const interviewCount = ref(0)
+
+const loading = ref(false)
+const errorMessage = ref('')
+
+// ==========================================
+// 二、获取简历和面试数量
+// ==========================================
+
+
+async function loadStatistics() {
+  loading.value = true
+  errorMessage.value = ''
+
+  try {
+    // 同时获取简历和面试数据
+    const [resumeResponse, interviewResponse] =
+      await Promise.all([
+        axios.get('/api/resumes'),
+        axios.get('/api/sessions')
+      ])
+
+    const resumeData = resumeResponse.data
+    const interviewData = interviewResponse.data
+
+    // 检查接口返回结构
+    if (
+      typeof resumeData.total !== 'number' ||
+      typeof interviewData.total !== 'number'
+    ) {
+      throw new Error('接口返回的数据格式不正确')
+    }
+
+    // 更新统计数量
+    resumeCount.value = resumeData.total
+    interviewCount.value = interviewData.total
+
+  } catch (error) {
+    console.error('获取工作台统计数据失败：', error)
+
+    errorMessage.value =
+      error.response?.data?.detail ||
+      error.message ||
+      '获取统计数据失败，请检查后端服务'
+
+    ElMessage.error('工作台数据加载失败')
+
+  } finally {
+    loading.value = false
   }
-]
-
-// 第一版使用模拟面试记录
-const recentInterviews = [
-  {
-    name: '张同学',
-    position: '技术实习生',
-    date: '2026-11-16',
-    status: '已完成'
-  },
-  {
-    name: '李同学',
-    position: '技术实习生',
-    date: '2026-11-15',
-    status: '进行中'
-  },
-  {
-    name: '王同学',
-    position: '技术实习生',
-    date: '2026-11-14',
-    status: '已完成'
-  }
-]
-
-function goToResume() {
-  router.push('/resume')
 }
 
-function goToInterview() {
-  router.push('/interview')
-}
 
-function goToReport() {
-  router.push('/report')
-}
+// ==========================================
+// 三、页面初始化
+// ==========================================
+
+onMounted(() => {
+  loadStatistics()
+})
 </script>
 
 <style scoped>
@@ -212,7 +176,7 @@ function goToReport() {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
+  margin-bottom: 28px;
 }
 
 .page-header h2 {
@@ -227,91 +191,76 @@ function goToReport() {
   font-size: 14px;
 }
 
+/* 数据统计区域 */
 .statistics {
-  margin-bottom: 24px;
+  margin-bottom: 30px;
 }
 
 .stat-card {
   border: none;
-  border-radius: 10px;
+  border-radius: 12px;
+  min-height: 160px;
 }
 
 .stat-content {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 110px;
+  padding: 8px 12px;
 }
 
 .stat-title {
   color: #909399;
-  font-size: 14px;
-  margin: 0 0 12px;
+  font-size: 15px;
+  margin: 0 0 16px;
 }
 
 .stat-content h2 {
-  margin: 0 0 8px;
-  font-size: 28px;
+  margin: 0 0 12px;
+  font-size: 34px;
+  font-weight: 600;
   color: #303133;
 }
 
-.stat-content span {
+.stat-description {
   color: #a8abb2;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .stat-icon {
-  width: 54px;
-  height: 54px;
-  border-radius: 12px;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.section-card {
-  margin-bottom: 24px;
-  border: none;
-  border-radius: 10px;
-}
-
-.card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-weight: 600;
-}
-
-.quick-item {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 20px;
-  background: #f8fafc;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.quick-item:hover {
+.resume-icon {
   background: #ecf5ff;
+  color: #409eff;
 }
 
-.quick-item h3 {
-  font-size: 15px;
-  margin: 0 0 8px;
-  color: #303133;
+.interview-icon {
+  background: #f0f9eb;
+  color: #67c23a;
 }
 
-.quick-item p {
-  font-size: 12px;
-  margin: 0;
-  color: #909399;
+.error-alert {
+  margin-top: 20px;
 }
 
 .footer-tip {
   text-align: center;
   color: #c0c4cc;
   font-size: 12px;
-  padding: 10px 0;
+  padding: 20px 0;
+}
+
+@media (max-width: 768px) {
+  .statistics .el-col + .el-col {
+    margin-top: 16px;
+  }
 }
 </style>
