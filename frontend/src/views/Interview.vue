@@ -1,238 +1,261 @@
 
 <template>
   <div class="interview-page">
+
     <!-- 页面标题 -->
     <div class="page-header">
-      <div>
-        <h2>AI 面试</h2>
-        <p>基于候选人简历开展智能面试</p>
-      </div>
-
-      <el-tag :type="completed ? 'success' : 'primary'">
-        {{ completed ? '面试已结束' : '面试进行中' }}
-      </el-tag>
+      <h2>AI 智能面试官</h2>
+      <span class="page-subtitle">
+        {{ completed ? '本次面试已结束' : '欢迎参加本次面试' }}
+      </span>
     </div>
 
-    <el-row :gutter="20">
-      <!-- 左侧面试信息 -->
-      <el-col :span="6">
-        <el-card shadow="never" class="info-card">
-          <h3>面试信息</h3>
+    <!-- 面试主体 -->
+    <el-card shadow="never" class="interview-card">
 
-          <div class="info-item">
-            <span>简历文件</span>
-            <p>{{ sessionData.filename || '未提供' }}</p>
-          </div>
+      <!-- AI 虚拟头像 -->
+      <div class="ai-avatar-section">
 
-          <el-divider />
-
-          <div class="info-item">
-            <span>当前阶段</span>
-            <p>{{ sessionData.stage_name || '开场与自我介绍' }}</p>
-          </div>
-
-          <el-divider />
-
-          <div class="info-item">
-            <span>对话轮数</span>
-            <p>{{ totalTurns }}</p>
-          </div>
-
-          <el-divider />
-
-          <div class="info-item">
-            <span>会话 ID</span>
-            <p class="session-id">{{ sessionId }}</p>
-          </div>
-
-          <el-divider />
-
-          <!-- 语音设置 -->
-          <h3>语音设置</h3>
-
-          <div class="voice-setting">
-            <div class="voice-setting-header">
-              <span>自动朗读 AI 回复</span>
-              <el-switch v-model="autoSpeak" />
-            </div>
-
-            <div class="voice-status">
-              {{ ttsStatus }}
-            </div>
-
-            <el-button
-              class="stop-voice-btn"
-              size="small"
-              plain
-              @click="stopSpeech"
-            >
-              停止播放
-            </el-button>
-          </div>
-        </el-card>
-      </el-col>
-
-      <!-- 右侧对话区域 -->
-      <el-col :span="18">
-        <el-card shadow="never" class="chat-card">
-          <template #header>
-            <div class="chat-header">
-              <span>面试对话</span>
-              <span class="chat-tip">AI 面试官</span>
-            </div>
-          </template>
-
-          <!-- 对话消息 -->
-          <div class="chat-messages">
-            <div
-              v-for="(item, index) in messages"
-              :key="index"
-              class="message"
-              :class="item.role"
-            >
-              <div class="avatar">
-                {{ item.role === 'ai' ? 'AI' : '我' }}
-              </div>
-
-              <div class="message-content">
-                <div class="message-name">
-                  {{ item.role === 'ai' ? 'AI 面试官' : '候选人' }}
-                </div>
-
-                <div class="message-bubble">
-                  {{ item.content }}
-                </div>
-
-                <!-- AI 消息单独朗读 -->
-                <div
-                  v-if="item.role === 'ai'"
-                  class="message-actions"
-                >
-                  <el-button
-                    link
-                    type="primary"
-                    size="small"
-                    @click="speakText(item.content)"
-                  >
-                    <el-icon><VideoPlay /></el-icon>
-                    朗读
-                  </el-button>
-                </div>
-              </div>
-            </div>
-
-            <div v-if="sending" class="loading-tip">
-              <el-icon class="is-loading"><Loading /></el-icon>
-              AI 正在思考，请稍候...
-            </div>
-          </div>
-
-          <!-- 面试结束提示 -->
-          <el-alert
-            v-if="completed"
-            title="本次面试已结束"
-            description="AI 已完成面试流程，可以进入面试报告模块查看结果。"
-            type="success"
-            show-icon
-            :closable="false"
+        <div class="avatar-wrapper">
+          <img
+            class="ai-avatar-image"
+            src="/images/ai-avatar.png"
+            alt="AI 面试官"
           />
 
-          <!-- 输入区域 -->
-          <div v-if="!completed" class="input-area">
-            <!-- 语音识别状态 -->
-            <div class="asr-status">
-              <span>
-                <el-icon>
-                  <Microphone />
-                </el-icon>
-                {{ asrStatus }}
-              </span>
-
-              <el-tag
-                v-if="isRecognizing"
-                type="danger"
-                effect="light"
-              >
-                正在录音
-              </el-tag>
-
-              <el-tag
-                v-else-if="isTranscribing"
-                type="warning"
-                effect="light"
-              >
-                正在识别
-              </el-tag>
-            </div>
-
-            <el-input
-              v-model="inputText"
-              type="textarea"
-              :rows="4"
-              resize="none"
-              placeholder="请输入你的回答，也可以点击下方麦克风进行语音回答"
-              :disabled="sending || isTranscribing"
-              @keydown.enter.exact.prevent="sendMessage"
+          <!-- SVG 绘制眼睛和嘴巴 -->
+          <svg
+            class="avatar-face"
+            viewBox="0 0 512 512"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <!-- 左眼 -->
+            <rect
+              x="169"
+              y="207"
+              width="16"
+              height="43"
+              rx="8"
+              fill="#35E9FF"
             />
 
-            <div class="input-footer">
-              <div class="input-tools">
-                <el-button
-                  v-if="!isRecognizing"
-                  type="success"
-                  plain
-                  :disabled="
-                    sending ||
-                    isTranscribing ||
-                    !recordingSupported
-                  "
-                  @click="startRecognition"
-                >
-                  <el-icon><Microphone /></el-icon>
-                  开始录音
-                </el-button>
+            <!-- 右眼 -->
+            <rect
+              x="328"
+              y="207"
+              width="16"
+              height="43"
+              rx="8"
+              fill="#35E9FF"
+            />
 
-                <el-button
-                  v-else
-                  type="danger"
-                  plain
-                  @click="stopRecognition"
-                >
-                  <el-icon><VideoPause /></el-icon>
-                  停止录音
-                </el-button>
+            <!-- 眼睛光晕 -->
+            <rect
+              x="169"
+              y="207"
+              width="16"
+              height="43"
+              rx="8"
+              fill="#35E9FF"
+              opacity="0.25"
+              filter="url(#eyeGlow)"
+            />
 
-                <span class="input-tip">
-                  录音结束后将自动识别，请检查文字再发送
-                </span>
-              </div>
+            <rect
+              x="328"
+              y="207"
+              width="16"
+              height="43"
+              rx="8"
+              fill="#35E9FF"
+              opacity="0.25"
+              filter="url(#eyeGlow)"
+            />
 
-              <el-button
-                type="primary"
-                :loading="sending"
-                :disabled="
-                  !inputText.trim() ||
-                  sending ||
-                  isRecognizing ||
-                  isTranscribing
-                "
-                @click="sendMessage"
+            <!-- 微笑嘴巴 -->
+            <path
+              d="M 248 267 Q 256 274 264 267"
+              fill="none"
+              stroke="#35E9FF"
+              stroke-width="4"
+              stroke-linecap="round"
+            />
+
+            <!-- SVG 光晕 -->
+            <defs>
+              <filter
+                id="eyeGlow"
+                x="-100%"
+                y="-100%"
+                width="300%"
+                height="300%"
               >
-                发送回答
-                <el-icon><Promotion /></el-icon>
-              </el-button>
-            </div>
+                <feGaussianBlur stdDeviation="7" />
+              </filter>
+            </defs>
+          </svg>
+        </div>
+
+        <h3>AI 面试官</h3>
+
+        <p class="avatar-description">
+          {{ avatarStatus }}
+        </p>
+
+        <!-- AI 语音控制 -->
+        <div class="ai-voice-panel">
+
+          <div class="voice-wave" :class="{ active: isSpeaking }">
+            <span v-for="n in 5" :key="n"></span>
           </div>
 
-          <!-- 面试结束操作 -->
-          <div v-else class="finished-actions">
-            <el-button type="primary" @click="goToReport">
-              查看面试报告
-            </el-button>
+          <span class="voice-status">
+            {{ ttsStatus }}
+          </span>
+
+          <el-button
+            type="primary"
+            round
+            plain
+            :disabled="!currentAIText || sending"
+            :loading="isGeneratingSpeech"
+            @click="replayAI"
+          >
+            <el-icon><VideoPlay /></el-icon>
+            重播问题
+          </el-button>
+
+        </div>
+
+      </div>
+
+      <el-divider />
+
+      <!-- 候选人回答区域 -->
+      <div v-if="!completed" class="answer-section">
+
+        <div class="answer-header">
+          <div>
+            <h3>请回答面试问题</h3>
+            <p>可以通过语音回答，系统会自动转换为文字</p>
           </div>
-        </el-card>
-      </el-col>
-    </el-row>
+        </div>
+
+        <!-- ASR 状态 -->
+        <div class="asr-status">
+
+          <span>
+            <el-icon><Microphone /></el-icon>
+            {{ asrStatus }}
+          </span>
+
+          <el-tag
+            v-if="isRecognizing"
+            type="danger"
+            effect="light"
+          >
+            正在录音
+          </el-tag>
+
+          <el-tag
+            v-else-if="isTranscribing"
+            type="warning"
+            effect="light"
+          >
+            正在识别
+          </el-tag>
+
+        </div>
+
+        <!-- 候选人回答输入框 -->
+        <el-input
+          v-model="inputText"
+          type="textarea"
+          :rows="5"
+          resize="none"
+          placeholder="请在这里输入回答，或者点击下方麦克风进行语音回答..."
+          :disabled="sending || isTranscribing"
+        />
+
+        <!-- 输入操作 -->
+        <div class="input-footer">
+
+          <div class="input-tools">
+
+            <el-button
+              v-if="!isRecognizing"
+              type="success"
+              plain
+              :disabled="
+                sending ||
+                isTranscribing ||
+                !recordingSupported
+              "
+              @click="startRecognition"
+            >
+              <el-icon><Microphone /></el-icon>
+              开始录音
+            </el-button>
+
+            <el-button
+              v-else
+              type="danger"
+              plain
+              @click="stopRecognition"
+            >
+              <el-icon><VideoPause /></el-icon>
+              停止录音
+            </el-button>
+
+            <span class="input-tip">
+              录音结束后自动识别
+            </span>
+
+          </div>
+
+          <el-button
+            type="primary"
+            size="large"
+            :loading="sending"
+            :disabled="
+              !inputText.trim() ||
+              sending ||
+              isRecognizing ||
+              isTranscribing
+            "
+            @click="sendMessage"
+          >
+            {{ sending ? 'AI 正在思考' : '发送回答' }}
+            <el-icon><Promotion /></el-icon>
+          </el-button>
+
+        </div>
+
+      </div>
+
+      <!-- 面试结束 -->
+      <div v-else class="finished-section">
+
+        <el-icon class="finished-icon">
+          <CircleCheck />
+        </el-icon>
+
+        <h3>恭喜你，已完成本次面试</h3>
+
+        <p>AI 已完成本次面试流程</p>
+
+        <el-button
+          type="primary"
+          size="large"
+          @click="goToReport"
+        >
+          查看面试报告
+        </el-button>
+
+      </div>
+
+    </el-card>
+
   </div>
 </template>
 
@@ -248,11 +271,11 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 
 import {
-  Loading,
-  Promotion,
   Microphone,
   VideoPlay,
-  VideoPause
+  VideoPause,
+  Promotion,
+  CircleCheck
 } from '@element-plus/icons-vue'
 
 // ==========================================
@@ -264,57 +287,63 @@ const router = useRouter()
 
 const sessionId = route.params.sessionId
 
-const sessionData = ref({
-  filename: '',
-  stage: '',
-  stage_name: ''
-})
+const sessionData = ref({})
 
-const messages = ref([])
 const inputText = ref('')
+
 const sending = ref(false)
+
 const completed = ref(false)
+
 const totalTurns = ref(0)
+
 const summary = ref(null)
 
+// 当前 AI 问题的原始文字
+// 仅供 TTS 使用，不在页面展示
+const currentAIText = ref('')
+
 // ==========================================
-// 二、语音状态
+// 二、AI 头像和语音状态
 // ==========================================
 
-// 是否自动朗读 AI 回复
-const autoSpeak = ref(true)
+const ttsStatus = ref('等待 AI 提问')
 
-// TTS 状态
-const ttsStatus = ref('语音服务已就绪')
+const avatarStatus = ref('你好，我是你的 AI 面试官')
 
-// ASR 状态
+// 是否正在播放 AI 语音
+const isSpeaking = ref(false)
+
+// 是否正在生成语音
+const isGeneratingSpeech = ref(false)
+
+// ==========================================
+// 三、ASR 语音识别状态
+// ==========================================
+
 const asrStatus = ref('可以使用麦克风进行语音回答')
 
-// 是否正在录音
 const isRecognizing = ref(false)
 
-// 是否正在上传和识别
 const isTranscribing = ref(false)
 
-// 浏览器录音能力检测
 const recordingSupported = !!(
   navigator.mediaDevices?.getUserMedia &&
   window.MediaRecorder
 )
 
-// 录音相关变量
 let mediaRecorder = null
+
 let mediaStream = null
+
 let audioChunks = []
 
-// 录音前已有的文字
 let recognitionBaseText = ''
 
-// 页面是否正在卸载
 let isUnmounting = false
 
 // ==========================================
-// 三、ASR：开始录音
+// 四、ASR：开始录音
 // ==========================================
 
 async function startRecognition() {
@@ -332,7 +361,6 @@ async function startRecognition() {
   }
 
   try {
-    // 请求麦克风权限
     mediaStream = await navigator.mediaDevices.getUserMedia({
       audio: true
     })
@@ -342,7 +370,6 @@ async function startRecognition() {
       return
     }
 
-    // 优先尝试 WebM/Opus
     const candidates = [
       'audio/webm;codecs=opus',
       'audio/webm',
@@ -353,7 +380,6 @@ async function startRecognition() {
       MediaRecorder.isTypeSupported(type)
     )
 
-    // 创建录音对象
     mediaRecorder = new MediaRecorder(
       mediaStream,
       mimeType ? { mimeType } : {}
@@ -361,23 +387,19 @@ async function startRecognition() {
 
     audioChunks = []
 
-    // 保留录音开始前的输入内容
     recognitionBaseText = inputText.value
 
-    // 接收录音数据
     mediaRecorder.ondataavailable = (event) => {
       if (event.data && event.data.size > 0) {
         audioChunks.push(event.data)
       }
     }
 
-    // 录音结束
     mediaRecorder.onstop = async () => {
       const blob = new Blob(audioChunks, {
         type: mediaRecorder.mimeType || 'audio/webm'
       })
 
-      // 释放麦克风
       releaseMediaStream()
 
       if (isUnmounting) return
@@ -385,17 +407,18 @@ async function startRecognition() {
       if (!blob.size) {
         isRecognizing.value = false
         asrStatus.value = '没有录制到有效音频'
+
         ElMessage.warning('没有录制到有效音频')
         return
       }
 
-      // 上传并识别
       await uploadAndRecognize(blob)
     }
 
     mediaRecorder.start()
 
     isRecognizing.value = true
+
     asrStatus.value = '正在录音，请开始说话...'
 
   } catch (error) {
@@ -404,16 +427,15 @@ async function startRecognition() {
     releaseMediaStream()
 
     isRecognizing.value = false
+
     asrStatus.value = '录音启动失败'
 
-    ElMessage.error(
-      '无法启动录音，请检查浏览器麦克风权限'
-    )
+    ElMessage.error('无法启动录音，请检查麦克风权限')
   }
 }
 
 // ==========================================
-// 四、ASR：停止录音
+// 五、ASR：停止录音
 // ==========================================
 
 function stopRecognition() {
@@ -422,13 +444,14 @@ function stopRecognition() {
     mediaRecorder.state !== 'inactive'
   ) {
     isRecognizing.value = false
+
     asrStatus.value = '正在上传音频...'
 
     mediaRecorder.stop()
   }
 }
 
-// 释放麦克风资源
+// 释放麦克风
 function releaseMediaStream() {
   if (mediaStream) {
     mediaStream.getTracks().forEach(track => {
@@ -440,19 +463,19 @@ function releaseMediaStream() {
 }
 
 // ==========================================
-// 五、ASR：上传音频并接收 SSE
+// 六、ASR：上传音频并接收 SSE
 // ==========================================
 
 async function uploadAndRecognize(blob) {
   if (isUnmounting) return
 
   isTranscribing.value = true
+
   asrStatus.value = '正在上传并识别音频...'
 
   try {
     const formData = new FormData()
 
-    // 根据实际 MIME 类型设置文件名
     let extension = 'webm'
 
     if (blob.type.includes('mp4')) {
@@ -467,7 +490,6 @@ async function uploadAndRecognize(blob) {
       `recording.${extension}`
     )
 
-    // 请求后端 ASR 接口
     const response = await fetch('/api/speech/asr', {
       method: 'POST',
       body: formData
@@ -489,12 +511,13 @@ async function uploadAndRecognize(blob) {
     }
 
     const reader = response.body.getReader()
+
     const decoder = new TextDecoder('utf-8')
 
     let buffer = ''
+
     let recognizedText = ''
 
-    // 处理单条 SSE 消息
     function processSSEEvent(eventText) {
       const lines = eventText.split('\n')
 
@@ -524,7 +547,6 @@ async function uploadAndRecognize(blob) {
       }
     }
 
-    // 持续读取 SSE 数据
     while (true) {
       const { value, done } = await reader.read()
 
@@ -534,12 +556,10 @@ async function uploadAndRecognize(blob) {
         stream: true
       })
 
-      // 兼容 CRLF 换行
       buffer = buffer.replace(/\r\n/g, '\n')
 
       const events = buffer.split('\n\n')
 
-      // 最后一段可能还没有接收完整，暂时保留
       buffer = events.pop() || ''
 
       for (const eventText of events) {
@@ -549,8 +569,8 @@ async function uploadAndRecognize(blob) {
       }
     }
 
-    // 处理解码器剩余数据
     buffer += decoder.decode()
+
     buffer = buffer.replace(/\r\n/g, '\n')
 
     if (buffer.trim()) {
@@ -563,6 +583,7 @@ async function uploadAndRecognize(blob) {
       asrStatus.value = '识别完成，请检查文字后发送'
     } else {
       asrStatus.value = '未识别到有效语音内容'
+
       ElMessage.warning('没有识别到语音内容')
     }
 
@@ -583,49 +604,59 @@ async function uploadAndRecognize(blob) {
 }
 
 // ==========================================
-// 六、TTS：CosyVoice 语音合成
+// 七、TTS：语音合成与播放
 // ==========================================
 
 const currentAudio = ref(null)
+
 const currentAudioUrl = ref('')
 
-// 释放当前音频资源
 function cleanupAudio() {
   if (currentAudio.value) {
     currentAudio.value.onplay = null
     currentAudio.value.onended = null
     currentAudio.value.onerror = null
+
     currentAudio.value.pause()
+
     currentAudio.value = null
   }
 
   if (currentAudioUrl.value) {
     URL.revokeObjectURL(currentAudioUrl.value)
+
     currentAudioUrl.value = ''
   }
+
+  isSpeaking.value = false
 }
 
-// 停止当前播放
 function stopSpeech() {
   cleanupAudio()
+
   ttsStatus.value = '语音播放已停止'
 }
 
-// 生成并播放语音
+// 根据文字生成 AI 语音
 async function speakText(text) {
   if (!text || isUnmounting) return
 
-  // 停止上一次播放
   cleanupAudio()
 
+  isGeneratingSpeech.value = true
+
   ttsStatus.value = '正在生成 AI 语音...'
+
+  avatarStatus.value = '正在准备语音...'
 
   try {
     const response = await fetch('/api/speech/tts', {
       method: 'POST',
+
       headers: {
         'Content-Type': 'application/json'
       },
+
       body: JSON.stringify({
         text: text
       })
@@ -636,6 +667,7 @@ async function speakText(text) {
 
       try {
         const data = await response.json()
+
         errorMessage = data.detail || errorMessage
       } catch {}
 
@@ -650,28 +682,42 @@ async function speakText(text) {
       throw new Error('语音合成结果为空')
     }
 
-    // 创建浏览器音频 URL
     const audioUrl = URL.createObjectURL(blob)
+
     const audio = new Audio(audioUrl)
 
     currentAudio.value = audio
+
     currentAudioUrl.value = audioUrl
 
     audio.onplay = () => {
-      ttsStatus.value = '正在播放 AI 语音...'
+      isSpeaking.value = true
+
+      ttsStatus.value = 'AI 正在语音提问...'
+
+      avatarStatus.value = '正在与你交流...'
     }
 
     audio.onended = () => {
-      ttsStatus.value = '语音播放完成'
+      isSpeaking.value = false
+
+      ttsStatus.value = '提问完成，可以开始回答'
+
+      avatarStatus.value = '请开始回答吧'
+
       cleanupAudio()
     }
 
     audio.onerror = () => {
+      isSpeaking.value = false
+
       ttsStatus.value = '语音播放失败'
+
+      avatarStatus.value = '请点击重播再次收听'
+
       cleanupAudio()
     }
 
-    // 开始播放
     await audio.play()
 
   } catch (error) {
@@ -680,28 +726,44 @@ async function speakText(text) {
     if (!isUnmounting) {
       ttsStatus.value = '语音生成或播放失败'
 
+      avatarStatus.value = '请点击重播再次收听'
+
       ElMessage.error(
         error.message || '语音合成失败，请稍后重试'
       )
     }
+
+  } finally {
+    isGeneratingSpeech.value = false
   }
 }
 
-// AI 回复后自动朗读
-function autoReadAIMessage(text) {
-  if (autoSpeak.value && text) {
-    speakText(text)
-  }
+// 自动播放 AI 问题
+function playAIQuestion(text) {
+  if (!text) return
+
+  currentAIText.value = text
+
+  speakText(text)
+}
+
+// 重播当前 AI 问题
+function replayAI() {
+  if (!currentAIText.value) return
+
+  speakText(currentAIText.value)
 }
 
 // ==========================================
-// 七、初始化面试页面
+// 八、初始化面试
 // ==========================================
 
 onMounted(() => {
   if (!sessionId) {
     ElMessage.warning('缺少面试会话 ID')
+
     router.push('/resume')
+
     return
   }
 
@@ -711,7 +773,9 @@ onMounted(() => {
 
   if (!savedData) {
     ElMessage.error('未找到面试会话信息，请重新创建面试')
+
     router.push('/resume')
+
     return
   }
 
@@ -720,25 +784,20 @@ onMounted(() => {
 
     sessionData.value = data
 
-    // 将 AI 的第一个问题加入聊天记录
+    // 获取 AI 第一条问题
     if (data.answer) {
-      messages.value.push({
-        role: 'ai',
-        content: data.answer
-      })
-
-      // 自动朗读第一个问题
-      autoReadAIMessage(data.answer)
+      playAIQuestion(data.answer)
     }
 
   } catch (error) {
     console.error('读取面试信息失败：', error)
+
     ElMessage.error('面试信息读取失败')
   }
 })
 
 // ==========================================
-// 八、发送候选人回答
+// 九、发送候选人回答
 // ==========================================
 
 async function sendMessage() {
@@ -754,17 +813,14 @@ async function sendMessage() {
     return
   }
 
-  // 停止之前可能正在播放的 AI 语音
+  // 停止上一条 AI 语音
   stopSpeech()
 
-  // 显示候选人的回答
-  messages.value.push({
-    role: 'user',
-    content: message
-  })
-
   inputText.value = ''
+
   sending.value = true
+
+  avatarStatus.value = '正在思考你的回答...'
 
   try {
     const response = await axios.post('/api/chat', {
@@ -774,30 +830,19 @@ async function sendMessage() {
 
     const data = response.data
 
-    // 更新面试阶段
-    sessionData.value.stage =
-      data.stage || sessionData.value.stage
-
-    sessionData.value.stage_name =
-      data.stage_name || sessionData.value.stage_name
-
+    // 更新轮数
     totalTurns.value =
       data.total_turns ?? totalTurns.value + 1
 
-    // 显示 AI 的回复
+    // 获取 AI 新问题
     if (data.answer) {
-      messages.value.push({
-        role: 'ai',
-        content: data.answer
-      })
-
-      // 自动朗读 AI 的回复
-      autoReadAIMessage(data.answer)
+      playAIQuestion(data.answer)
     }
 
     // 判断面试是否结束
     if (data.completed) {
       completed.value = true
+
       summary.value = data.summary || null
 
       sessionStorage.setItem(
@@ -811,9 +856,10 @@ async function sendMessage() {
   } catch (error) {
     console.error('发送回答失败：', error)
 
-    // 请求失败时移除刚刚添加的回答
-    messages.value.pop()
+    // 请求失败时恢复候选人输入
     inputText.value = message
+
+    avatarStatus.value = '请重新发送你的回答'
 
     ElMessage.error(
       error.response?.data?.detail ||
@@ -826,22 +872,22 @@ async function sendMessage() {
 }
 
 // ==========================================
-// 九、进入面试报告页面
+// 十、进入面试报告
 // ==========================================
 
 function goToReport() {
   stopSpeech()
+
   router.push(`/report/${sessionId}`)
 }
 
 // ==========================================
-// 十、页面销毁时释放资源
+// 十一、页面销毁时释放资源
 // ==========================================
 
 onBeforeUnmount(() => {
   isUnmounting = true
 
-  // 停止录音
   if (
     mediaRecorder &&
     mediaRecorder.state !== 'inactive'
@@ -849,195 +895,209 @@ onBeforeUnmount(() => {
     mediaRecorder.stop()
   }
 
-  // 释放麦克风
   releaseMediaStream()
 
-  // 停止语音播放
   cleanupAudio()
 })
 </script>
 
 <style scoped>
+/* ==========================================
+   页面整体
+========================================== */
+
 .interview-page {
   width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding-bottom: 30px;
 }
 
 .page-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
   margin-bottom: 24px;
 }
 
 .page-header h2 {
-  margin: 0 0 8px;
-  font-size: 24px;
-  color: #303133;
-}
-
-.page-header p {
   margin: 0;
-  font-size: 14px;
-  color: #909399;
+  color: #303133;
+  font-size: 24px;
+  font-weight: 600;
 }
 
-.info-card,
-.chat-card {
-  border: none;
-  border-radius: 10px;
-}
-
-.info-card h3 {
-  margin: 0 0 24px;
-  font-size: 16px;
-}
-
-.info-item span {
+.page-subtitle {
   color: #909399;
   font-size: 13px;
 }
 
-.info-item p {
-  color: #303133;
-  font-size: 14px;
-  font-weight: 600;
-  margin: 8px 0 0;
-  word-break: break-all;
+/* ==========================================
+   面试主体卡片
+========================================== */
+
+.interview-card {
+  border: none;
+  border-radius: 16px;
+  min-height: 600px;
+  overflow: hidden;
 }
 
-.session-id {
-  font-size: 11px !important;
-  font-weight: normal !important;
-}
+/* ==========================================
+   AI 头像区域
+========================================== */
 
-/* 语音设置 */
-.voice-setting {
+.ai-avatar-section {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  margin-bottom: 20px;
-  font-size: 14px;
-  color: #606266;
+  align-items: center;
+  padding: 24px 20px 20px;
 }
 
-.voice-setting-header {
+.avatar-wrapper {
+  width: 270px;
+  height: 270px;
+  position: relative;
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
 }
 
-.voice-status {
-  font-size: 12px;
-  color: #909399;
-  margin-top: 12px;
-  line-height: 1.6;
-}
-
-.stop-voice-btn {
-  margin-top: 12px;
+.ai-avatar-image {
   width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
-.chat-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.avatar-face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* 头像名称 */
+
+.ai-avatar-section h3 {
+  margin: 12px 0 6px;
+  font-size: 20px;
+  color: #303133;
   font-weight: 600;
 }
 
-.chat-tip {
+.avatar-description {
+  margin: 0;
   color: #909399;
-  font-size: 12px;
-  font-weight: normal;
+  font-size: 13px;
 }
 
-.chat-messages {
-  min-height: 360px;
-  max-height: 520px;
-  overflow-y: auto;
-  padding: 10px 4px 24px;
-}
+/* ==========================================
+   AI 语音控制区
+========================================== */
 
-.message {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 24px;
-}
-
-.message.user {
-  flex-direction: row-reverse;
-}
-
-.avatar {
-  width: 38px;
-  height: 38px;
-  flex-shrink: 0;
-  border-radius: 50%;
+.ai-voice-panel {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #409eff;
-  color: white;
+  gap: 18px;
+  margin-top: 24px;
+  flex-wrap: wrap;
+}
+
+.voice-status {
+  color: #606266;
   font-size: 13px;
-  font-weight: bold;
 }
 
-.message.user .avatar {
-  background: #67c23a;
-}
+/* 语音波形 */
 
-.message-content {
-  max-width: 80%;
-}
-
-.message-name {
-  font-size: 12px;
-  color: #909399;
-  margin-bottom: 8px;
-}
-
-.message.user .message-name {
-  text-align: right;
-}
-
-.message-bubble {
-  padding: 14px 16px;
-  border-radius: 8px;
-  background: #f2f6fc;
-  color: #303133;
-  line-height: 1.8;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.message.user .message-bubble {
-  background: #ecf5ff;
-}
-
-.message-actions {
-  margin-top: 5px;
-}
-
-.loading-tip {
+.voice-wave {
   display: flex;
   align-items: center;
-  gap: 8px;
-  color: #909399;
-  font-size: 13px;
-  padding: 12px;
+  justify-content: center;
+  height: 30px;
+  gap: 4px;
 }
 
-/* 输入区域 */
-.input-area {
-  border-top: 1px solid #ebeef5;
-  padding-top: 20px;
+.voice-wave span {
+  width: 4px;
+  height: 8px;
+  border-radius: 5px;
+  background: #36c9ed;
 }
+
+.voice-wave.active span {
+  animation: voice-wave-animation 0.7s ease-in-out infinite alternate;
+}
+
+.voice-wave.active span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.voice-wave.active span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.voice-wave.active span:nth-child(4) {
+  animation-delay: 0.2s;
+}
+
+.voice-wave.active span:nth-child(5) {
+  animation-delay: 0.4s;
+}
+
+@keyframes voice-wave-animation {
+  from {
+    height: 6px;
+  }
+
+  to {
+    height: 25px;
+  }
+}
+
+/* ==========================================
+   分割线
+========================================== */
+
+:deep(.el-divider) {
+  margin: 24px 0;
+  border-color: #ebeef5;
+}
+
+/* ==========================================
+   候选人回答区域
+========================================== */
+
+.answer-section {
+  padding: 4px 16px 18px;
+}
+
+.answer-header {
+  margin-bottom: 20px;
+}
+
+.answer-header h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  color: #303133;
+}
+
+.answer-header p {
+  margin: 0;
+  font-size: 13px;
+  color: #909399;
+}
+
+/* ASR 状态 */
 
 .asr-status {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   font-size: 13px;
   color: #909399;
 }
@@ -1048,40 +1108,98 @@ onBeforeUnmount(() => {
   gap: 6px;
 }
 
+/* 输入框 */
+
+:deep(.el-textarea__inner) {
+  border-radius: 10px;
+  padding: 14px;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+/* 输入操作栏 */
+
 .input-footer {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  margin-top: 14px;
-  gap: 12px;
+  align-items: center;
+  gap: 16px;
+  margin-top: 18px;
 }
 
 .input-tools {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 12px;
 }
 
 .input-tip {
-  color: #909399;
   font-size: 12px;
+  color: #a8abb2;
 }
 
-.finished-actions {
+/* ==========================================
+   面试结束
+========================================== */
+
+.finished-section {
   display: flex;
-  justify-content: flex-end;
-  padding-top: 20px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 45px 20px 55px;
 }
+
+.finished-icon {
+  font-size: 58px;
+  color: #67c23a;
+}
+
+.finished-section h3 {
+  margin: 20px 0 8px;
+  font-size: 20px;
+  color: #303133;
+}
+
+.finished-section p {
+  color: #909399;
+  font-size: 14px;
+  margin-bottom: 24px;
+}
+
+/* ==========================================
+   移动端适配
+========================================== */
 
 @media (max-width: 768px) {
+  .page-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .avatar-wrapper {
+    width: 220px;
+    height: 220px;
+  }
+
+  .ai-voice-panel {
+    gap: 12px;
+  }
+
+  .answer-section {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
   .input-footer {
     align-items: flex-start;
     flex-direction: column;
   }
 
-  .message-content {
-    max-width: 88%;
+  .input-footer > .el-button {
+    width: 100%;
   }
 }
 </style>
