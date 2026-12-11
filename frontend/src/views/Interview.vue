@@ -1,6 +1,11 @@
-
 <template>
   <div class="interview-page">
+    <!-- 底层流光弥散渐变背景 -->
+    <div class="ambient-bg" aria-hidden="true">
+      <span class="ambient-orb orb-cyan"></span>
+      <span class="ambient-orb orb-purple"></span>
+      <span class="ambient-orb orb-blue"></span>
+    </div>
 
     <!-- 右上角摄像头监控：仅本地实时预览，不录制、不上传 -->
     <div class="camera-monitor">
@@ -36,102 +41,156 @@
 
       <div class="camera-monitor-footer">
         <span>{{ cameraStream ? '摄像头已开启' : '未开启视频' }}</span>
-        <span>面试过程中请保持摄像头开启</span>
+        <span>请保持正对镜头</span>
       </div>
     </div>
 
     <!-- 页面标题 -->
     <div class="page-header">
-      <h2>AI 智能面试官</h2>
+      <div class="header-title-group">
+        <h2>AI 智能面试官</h2>
+        <span v-if="!completed" class="session-badge">
+          面试进行中
+        </span>
+      </div>
       <span class="page-subtitle">
         {{ completed ? '本次面试已结束' : '欢迎参加本次面试' }}
       </span>
     </div>
 
-    <!-- 面试主体 -->
+    <!-- 面试主体卡片 -->
     <el-card shadow="never" class="interview-card">
+      <!-- 上半区：AI 虚拟头像舞台 -->
+      <div class="ai-avatar-section" :class="{ 'is-speaking': isSpeaking }">
+        <div class="avatar-stage">
+          <!-- 径向呼吸光晕 -->
+          <div
+            class="stage-glow"
+            :class="{ speaking: isSpeaking, thinking: sending }"
+          ></div>
 
-      <!-- AI 虚拟头像 -->
-      <div class="ai-avatar-section">
+          <!-- AI 说话时的声波涟漪 -->
+          <div class="stage-ripples" :class="{ active: isSpeaking }">
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
 
-        <div class="avatar-wrapper">
-          <img
-            class="ai-avatar-image"
-            src="/images/ai-avatar.png"
-            alt="AI 面试官"
-          />
-
-          <!-- SVG 绘制眼睛和嘴巴 -->
-          <svg
-            class="avatar-face"
-            viewBox="0 0 512 512"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <!-- 左眼 -->
-            <rect
-              x="169"
-              y="207"
-              width="16"
-              height="43"
-              rx="8"
-              fill="#35E9FF"
+          <!-- 头像与五官容器（整体联动，确保五官位置不偏移） -->
+          <div class="avatar-wrapper" :class="{ speaking: isSpeaking }">
+            <img
+              class="ai-avatar-image"
+              src="/images/ai-avatar.png"
+              alt="AI 面试官"
             />
 
-            <!-- 右眼 -->
-            <rect
-              x="328"
-              y="207"
-              width="16"
-              height="43"
-              rx="8"
-              fill="#35E9FF"
-            />
+            <!-- SVG 绘制眼睛和嘴巴 -->
+            <svg
+              class="avatar-face"
+              :class="{ 'is-speaking': isSpeaking }"
+              viewBox="0 0 512 512"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <defs>
+                <filter
+                  id="eyeGlow"
+                  x="-100%"
+                  y="-100%"
+                  width="300%"
+                  height="300%"
+                >
+                  <feGaussianBlur stdDeviation="7" />
+                </filter>
 
-            <!-- 眼睛光晕 -->
-            <rect
-              x="169"
-              y="207"
-              width="16"
-              height="43"
-              rx="8"
-              fill="#35E9FF"
-              opacity="0.25"
-              filter="url(#eyeGlow)"
-            />
+                <filter
+                  id="mouthGlow"
+                  x="-100%"
+                  y="-100%"
+                  width="300%"
+                  height="300%"
+                >
+                  <feGaussianBlur stdDeviation="5" />
+                </filter>
+              </defs>
 
-            <rect
-              x="328"
-              y="207"
-              width="16"
-              height="43"
-              rx="8"
-              fill="#35E9FF"
-              opacity="0.25"
-              filter="url(#eyeGlow)"
-            />
+              <!-- 左眼（本体 + 光晕统一分组以同步眨眼） -->
+              <g class="eye-group eye-left">
+                <rect
+                  x="169"
+                  y="207"
+                  width="16"
+                  height="43"
+                  rx="8"
+                  fill="#35E9FF"
+                  opacity="0.35"
+                  filter="url(#eyeGlow)"
+                />
+                <rect
+                  x="169"
+                  y="207"
+                  width="16"
+                  height="43"
+                  rx="8"
+                  fill="#35E9FF"
+                />
+              </g>
 
-            <!-- 微笑嘴巴 -->
-            <path
-              d="M 248 267 Q 256 274 264 267"
-              fill="none"
-              stroke="#35E9FF"
-              stroke-width="4"
-              stroke-linecap="round"
-            />
+              <!-- 右眼（本体 + 光晕统一分组以同步眨眼） -->
+              <g class="eye-group eye-right">
+                <rect
+                  x="328"
+                  y="207"
+                  width="16"
+                  height="43"
+                  rx="8"
+                  fill="#35E9FF"
+                  opacity="0.35"
+                  filter="url(#eyeGlow)"
+                />
+                <rect
+                  x="328"
+                  y="207"
+                  width="16"
+                  height="43"
+                  rx="8"
+                  fill="#35E9FF"
+                />
+              </g>
 
-            <!-- SVG 光晕 -->
-            <defs>
-              <filter
-                id="eyeGlow"
-                x="-100%"
-                y="-100%"
-                width="300%"
-                height="300%"
-              >
-                <feGaussianBlur stdDeviation="7" />
-              </filter>
-            </defs>
-          </svg>
+              <!-- 说话时的动态嘴巴 -->
+              <g v-if="isSpeaking" class="mouth-speaking-group">
+                <rect
+                  x="246"
+                  y="263"
+                  width="20"
+                  height="12"
+                  rx="6"
+                  fill="#35E9FF"
+                  opacity="0.45"
+                  filter="url(#mouthGlow)"
+                />
+                <rect
+                  x="246"
+                  y="263"
+                  width="20"
+                  height="12"
+                  rx="6"
+                  fill="#35E9FF"
+                />
+              </g>
+
+              <!-- 待机时的微笑嘴巴 -->
+              <path
+                v-else
+                class="mouth-idle"
+                d="M 248 267 Q 256 274 264 267"
+                fill="none"
+                stroke="#35E9FF"
+                stroke-width="4"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
         </div>
 
         <h3>AI 面试官</h3>
@@ -140,9 +199,8 @@
           {{ avatarStatus }}
         </p>
 
-        <!-- AI 语音控制 -->
-        <div class="ai-voice-panel">
-
+        <!-- AI 语音控制胶囊栏 -->
+        <div class="ai-voice-panel" :class="{ speaking: isSpeaking }">
           <div class="voice-wave" :class="{ active: isSpeaking }">
             <span v-for="n in 5" :key="n"></span>
           </div>
@@ -153,6 +211,7 @@
 
           <el-button
             type="primary"
+            size="small"
             round
             plain
             :disabled="!currentAIText || sending"
@@ -162,68 +221,76 @@
             <el-icon><VideoPlay /></el-icon>
             重播问题
           </el-button>
-
         </div>
-
       </div>
 
-      <el-divider />
+      <!-- 柔和渐隐分割线 -->
+      <div class="section-divider" aria-hidden="true"></div>
 
-      <!-- 候选人回答区域 -->
+      <!-- 下半区：候选人回答区域 -->
       <div v-if="!completed" class="answer-section">
-
         <div class="answer-header">
           <div>
             <h3>请回答面试问题</h3>
-            <p>可以通过语音回答，系统会自动转换为文字</p>
+            <p>支持直接文字输入，或点击麦克风进行语音作答</p>
+          </div>
+
+          <!-- ASR 状态胶囊 -->
+          <div class="asr-status" :class="{ active: isRecognizing || isTranscribing }">
+            <span>
+              <el-icon><Microphone /></el-icon>
+              {{ asrStatus }}
+            </span>
+
+            <el-tag
+              v-if="isRecognizing"
+              type="danger"
+              effect="light"
+              round
+              size="small"
+            >
+              正在录音
+            </el-tag>
+
+            <el-tag
+              v-else-if="isTranscribing"
+              type="warning"
+              effect="light"
+              round
+              size="small"
+            >
+              正在识别
+            </el-tag>
           </div>
         </div>
 
-        <!-- ASR 状态 -->
-        <div class="asr-status">
-
-          <span>
-            <el-icon><Microphone /></el-icon>
-            {{ asrStatus }}
-          </span>
-
-          <el-tag
-            v-if="isRecognizing"
-            type="danger"
-            effect="light"
-          >
-            正在录音
-          </el-tag>
-
-          <el-tag
-            v-else-if="isTranscribing"
-            type="warning"
-            effect="light"
-          >
-            正在识别
-          </el-tag>
-
+        <!-- 候选人回答输入框 -->
+        <div
+          class="textarea-shell"
+          :class="{
+            'is-recording': isRecognizing,
+            'is-transcribing': isTranscribing
+          }"
+        >
+          <el-input
+            v-model="inputText"
+            type="textarea"
+            :rows="5"
+            resize="none"
+            placeholder="请在这里输入回答，或点击下方「开始录音」进行语音回答..."
+            :disabled="sending || isTranscribing"
+          />
         </div>
 
-        <!-- 候选人回答输入框 -->
-        <el-input
-          v-model="inputText"
-          type="textarea"
-          :rows="5"
-          resize="none"
-          placeholder="请在这里输入回答，或者点击下方麦克风进行语音回答..."
-          :disabled="sending || isTranscribing"
-        />
-
-        <!-- 输入操作 -->
+        <!-- 输入操作栏 -->
         <div class="input-footer">
-
           <div class="input-tools">
-
             <el-button
               v-if="!isRecognizing"
-              type="success"
+              class="mic-btn"
+              type="primary"
               plain
+              round
               :disabled="
                 sending ||
                 isTranscribing ||
@@ -237,8 +304,9 @@
 
             <el-button
               v-else
+              class="mic-btn recording"
               type="danger"
-              plain
+              round
               @click="stopRecognition"
             >
               <el-icon><VideoPause /></el-icon>
@@ -246,14 +314,15 @@
             </el-button>
 
             <span class="input-tip">
-              录音结束后自动识别
+              {{ isRecognizing ? '点击停止后自动转换为文字' : '录音结束后自动识别填充' }}
             </span>
-
           </div>
 
           <el-button
+            class="submit-btn"
             type="primary"
             size="large"
+            round
             :loading="sending"
             :disabled="
               !inputText.trim() ||
@@ -266,34 +335,32 @@
             {{ sending ? 'AI 正在思考' : '发送回答' }}
             <el-icon><Promotion /></el-icon>
           </el-button>
-
         </div>
-
       </div>
 
       <!-- 面试结束 -->
       <div v-else class="finished-section">
-
-        <el-icon class="finished-icon">
-          <CircleCheck />
-        </el-icon>
+        <div class="finished-icon-wrap">
+          <el-icon class="finished-icon">
+            <CircleCheck />
+          </el-icon>
+        </div>
 
         <h3>恭喜你，已完成本次面试</h3>
 
-        <p>AI 已完成本次面试流程</p>
+        <p>AI 已完成本次面试评估，点击下方查看详细反馈</p>
 
         <el-button
+          class="submit-btn"
           type="primary"
           size="large"
+          round
           @click="goToReport"
         >
           查看面试报告
         </el-button>
-
       </div>
-
     </el-card>
-
   </div>
 </template>
 
@@ -1034,31 +1101,90 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /* ==========================================
-   页面整体
+   一、页面整体与弥散渐变背景
 ========================================== */
 
 .interview-page {
+  position: relative;
+  isolation: isolate;
   width: 100%;
-  max-width: 1100px;
+  max-width: 920px;
   margin: 0 auto;
-  padding-bottom: 30px;
+  padding: 6px 16px 36px;
+  box-sizing: border-box;
+}
+
+.ambient-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(180deg, #f4f7fc 0%, #eef3fb 55%, #f6f8fc 100%);
+}
+
+.ambient-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(85px);
+  opacity: 0.55;
+  animation: orb-drift 16s ease-in-out infinite alternate;
+}
+
+.orb-cyan {
+  width: 460px;
+  height: 460px;
+  top: -80px;
+  left: 14%;
+  background: radial-gradient(circle, rgba(103, 232, 249, 0.55) 0%, rgba(103, 232, 249, 0) 72%);
+}
+
+.orb-purple {
+  width: 520px;
+  height: 520px;
+  top: 120px;
+  right: 8%;
+  background: radial-gradient(circle, rgba(196, 181, 253, 0.52) 0%, rgba(196, 181, 253, 0) 72%);
+  animation-delay: -5s;
+}
+
+.orb-blue {
+  width: 480px;
+  height: 480px;
+  bottom: -100px;
+  left: 28%;
+  background: radial-gradient(circle, rgba(147, 197, 253, 0.48) 0%, rgba(147, 197, 253, 0) 72%);
+  animation-delay: -10s;
+}
+
+@keyframes orb-drift {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    transform: translate(24px, 18px) scale(1.06);
+  }
 }
 
 /* ==========================================
-   右上角摄像头监控窗口
+   二、右上角摄像头监控窗口（磨砂质感）
 ========================================== */
 
 .camera-monitor {
   position: fixed;
-  top: 92px;
+  top: 88px;
   right: 24px;
   z-index: 1000;
-  width: 240px;
+  width: 232px;
   padding: 10px;
-  background: #ffffff;
-  border: 1px solid #e4e7ed;
-  border-radius: 12px;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+  background: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-radius: 14px;
+  box-shadow:
+    0 10px 28px rgba(15, 23, 42, 0.07),
+    0 2px 6px rgba(15, 23, 42, 0.03);
 }
 
 .camera-monitor-header,
@@ -1077,7 +1203,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #303133;
+  color: #1e293b;
   font-size: 13px;
   font-weight: 600;
 }
@@ -1087,20 +1213,20 @@ onBeforeUnmount(() => {
   height: 8px;
   flex: 0 0 8px;
   border-radius: 50%;
-  background: #c0c4cc;
+  background: #cbd5e1;
 }
 
 .camera-live-dot.active {
-  background: #67c23a;
-  box-shadow: 0 0 0 3px rgba(103, 194, 58, 0.14);
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18);
 }
 
 .camera-preview {
   width: 100%;
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  border-radius: 8px;
-  background: #20242b;
+  border-radius: 9px;
+  background: linear-gradient(145deg, #1e293b, #0f172a);
 }
 
 .camera-video {
@@ -1121,70 +1247,247 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 12px;
   box-sizing: border-box;
-  color: #dcdfe6;
+  color: #cbd5e1;
   text-align: center;
   font-size: 12px;
 }
 
 .camera-placeholder-icon {
-  font-size: 28px;
-  color: #a8abb2;
+  font-size: 26px;
+  color: #94a3b8;
 }
 
 .camera-monitor-footer {
   margin-top: 8px;
-  color: #909399;
-  font-size: 10px;
+  color: #64748b;
+  font-size: 11px;
 }
+
+/* ==========================================
+   三、顶部标题区
+========================================== */
 
 .page-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
+}
+
+.header-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .page-header h2 {
   margin: 0;
-  color: #303133;
-  font-size: 24px;
+  color: #0f172a;
+  font-size: 22px;
   font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.session-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #0284c7;
+  background: rgba(224, 242, 254, 0.85);
+  border: 1px solid rgba(125, 211, 252, 0.45);
 }
 
 .page-subtitle {
-  color: #909399;
+  color: #64748b;
   font-size: 13px;
 }
 
 /* ==========================================
-   面试主体卡片
+   四、面试主体卡片（多层投影 + 高光边框）
 ========================================== */
 
 .interview-card {
-  border: none;
-  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.86);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  border-radius: 22px;
   min-height: 600px;
   overflow: hidden;
+  box-shadow:
+    0 20px 48px rgba(15, 23, 42, 0.06),
+    0 4px 14px rgba(56, 189, 248, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+:deep(.interview-card .el-card__body) {
+  padding: 0;
 }
 
 /* ==========================================
-   AI 头像区域
+   五、AI 头像舞台区域 & 动态表情
 ========================================== */
 
 .ai-avatar-section {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 24px 20px 20px;
+  padding: 32px 24px 28px;
+  background: radial-gradient(
+    circle at 50% 38%,
+    rgba(224, 242, 254, 0.42) 0%,
+    rgba(243, 232, 255, 0.2) 45%,
+    rgba(255, 255, 255, 0) 75%
+  );
 }
 
+.avatar-stage {
+  position: relative;
+  width: 260px;
+  height: 260px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 径向呼吸光晕 */
+.stage-glow {
+  position: absolute;
+  width: 215px;
+  height: 215px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(53, 233, 255, 0.34) 0%,
+    rgba(167, 139, 250, 0.22) 52%,
+    rgba(56, 189, 248, 0) 76%
+  );
+  filter: blur(18px);
+  animation: glow-breathe 4s ease-in-out infinite;
+  pointer-events: none;
+  transition: transform 0.4s ease, opacity 0.4s ease;
+}
+
+.stage-glow.speaking {
+  background: radial-gradient(
+    circle,
+    rgba(53, 233, 255, 0.52) 0%,
+    rgba(139, 92, 246, 0.28) 55%,
+    rgba(56, 189, 248, 0) 78%
+  );
+  animation: glow-speaking 1.6s ease-in-out infinite alternate;
+}
+
+.stage-glow.thinking {
+  background: radial-gradient(
+    circle,
+    rgba(168, 85, 247, 0.42) 0%,
+    rgba(56, 189, 248, 0.25) 55%,
+    rgba(168, 85, 247, 0) 78%
+  );
+  animation: glow-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes glow-breathe {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes glow-speaking {
+  0% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.14);
+    opacity: 1;
+  }
+}
+
+/* 说话时的声波涟漪 */
+.stage-ripples {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.stage-ripples span {
+  position: absolute;
+  width: 196px;
+  height: 196px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(53, 233, 255, 0.42);
+  opacity: 0;
+}
+
+.stage-ripples.active span {
+  animation: ripple-spread 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.stage-ripples.active span:nth-child(2) {
+  animation-delay: 0.8s;
+}
+
+.stage-ripples.active span:nth-child(3) {
+  animation-delay: 1.6s;
+}
+
+@keyframes ripple-spread {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+/* 头像容器（待机悬浮 + 说话微点头） */
 .avatar-wrapper {
-  width: 270px;
-  height: 270px;
+  width: 244px;
+  height: 244px;
   position: relative;
   display: flex;
   justify-content: center;
   align-items: center;
+  animation: avatar-idle-float 4.5s ease-in-out infinite;
+  filter: drop-shadow(0 14px 24px rgba(14, 116, 144, 0.14));
+}
+
+.avatar-wrapper.speaking {
+  animation: avatar-speak-bob 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes avatar-idle-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes avatar-speak-bob {
+  0% {
+    transform: translateY(0px) scale(1);
+  }
+  100% {
+    transform: translateY(-3px) scale(1.015);
+  }
 }
 
 .ai-avatar-image {
@@ -1202,58 +1505,125 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 
-/* 头像名称 */
+/* SVG 眼睛眨眼动画 */
+.eye-group {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: eye-blink-idle 4.8s ease-in-out infinite;
+}
 
+.avatar-face.is-speaking .eye-group {
+  animation: eye-blink-speaking 2.6s ease-in-out infinite;
+}
+
+@keyframes eye-blink-idle {
+  0%, 91%, 96%, 100% {
+    transform: scaleY(1);
+  }
+  93.5% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes eye-blink-speaking {
+  0%, 42%, 48%, 86%, 92%, 100% {
+    transform: scaleY(0.95);
+  }
+  45% {
+    transform: scaleY(0.08);
+  }
+  89% {
+    transform: scaleY(0.1);
+  }
+}
+
+/* SVG 说话嘴巴动画 */
+.mouth-speaking-group {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mouth-talk 0.56s ease-in-out infinite;
+}
+
+@keyframes mouth-talk {
+  0% {
+    transform: scale(0.76, 0.34);
+  }
+  22% {
+    transform: scale(1.05, 1.02);
+  }
+  44% {
+    transform: scale(0.84, 0.44);
+  }
+  68% {
+    transform: scale(1.12, 1.15);
+  }
+  86% {
+    transform: scale(0.8, 0.38);
+  }
+  100% {
+    transform: scale(0.76, 0.34);
+  }
+}
+
+/* 头像名称与状态 */
 .ai-avatar-section h3 {
-  margin: 12px 0 6px;
-  font-size: 20px;
-  color: #303133;
+  margin: 12px 0 4px;
+  font-size: 19px;
+  color: #0f172a;
   font-weight: 600;
 }
 
 .avatar-description {
   margin: 0;
-  color: #909399;
+  color: #64748b;
   font-size: 13px;
 }
 
-/* ==========================================
-   AI 语音控制区
-========================================== */
-
+/* AI 语音控制胶囊栏 */
 .ai-voice-panel {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 18px;
-  margin-top: 24px;
+  gap: 14px;
+  margin-top: 20px;
+  padding: 7px 10px 7px 18px;
+  border-radius: 999px;
+  background: rgba(248, 250, 252, 0.9);
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.03);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
   flex-wrap: wrap;
 }
 
+.ai-voice-panel.speaking {
+  border-color: rgba(56, 189, 248, 0.45);
+  box-shadow: 0 4px 16px rgba(56, 189, 248, 0.12);
+}
+
 .voice-status {
-  color: #606266;
+  color: #475569;
   font-size: 13px;
+  font-weight: 500;
 }
 
 /* 语音波形 */
-
 .voice-wave {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 30px;
-  gap: 4px;
+  height: 22px;
+  gap: 3.5px;
 }
 
 .voice-wave span {
-  width: 4px;
-  height: 8px;
+  width: 3.5px;
+  height: 6px;
   border-radius: 5px;
-  background: #36c9ed;
+  background: linear-gradient(180deg, #38bdf8, #35e9ff);
 }
 
 .voice-wave.active span {
-  animation: voice-wave-animation 0.7s ease-in-out infinite alternate;
+  animation: voice-wave-animation 0.68s ease-in-out infinite alternate;
 }
 
 .voice-wave.active span:nth-child(2) {
@@ -1274,81 +1644,124 @@ onBeforeUnmount(() => {
 
 @keyframes voice-wave-animation {
   from {
-    height: 6px;
+    height: 5px;
   }
-
   to {
-    height: 25px;
+    height: 20px;
   }
 }
 
 /* ==========================================
-   分割线
+   六、渐隐高光分割线
 ========================================== */
 
-:deep(.el-divider) {
-  margin: 24px 0;
-  border-color: #ebeef5;
+.section-divider {
+  height: 1px;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    rgba(226, 232, 240, 0) 0%,
+    rgba(148, 163, 184, 0.28) 50%,
+    rgba(226, 232, 240, 0) 100%
+  );
 }
 
 /* ==========================================
-   候选人回答区域
+   七、下半区：候选人回答区域
 ========================================== */
 
 .answer-section {
-  padding: 4px 16px 18px;
+  padding: 26px 32px 30px;
+  background: rgba(255, 255, 255, 0.55);
 }
 
 .answer-header {
-  margin-bottom: 20px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
 }
 
 .answer-header h3 {
-  margin: 0 0 8px;
-  font-size: 17px;
-  color: #303133;
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #0f172a;
 }
 
 .answer-header p {
   margin: 0;
   font-size: 13px;
-  color: #909399;
+  color: #64748b;
 }
 
-/* ASR 状态 */
-
+/* ASR 状态胶囊 */
 .asr-status {
-  display: flex;
-  justify-content: space-between;
+  display: inline-flex;
   align-items: center;
-  margin-bottom: 12px;
-  font-size: 13px;
-  color: #909399;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(241, 245, 249, 0.85);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  font-size: 12px;
+  color: #64748b;
+  transition: all 0.25s ease;
+}
+
+.asr-status.active {
+  background: rgba(254, 242, 242, 0.9);
+  border-color: rgba(252, 165, 165, 0.6);
+  color: #dc2626;
 }
 
 .asr-status span {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
-/* 输入框 */
+/* 输入框外壳与焦点/录音态微光 */
+.textarea-shell {
+  border-radius: 14px;
+  transition: box-shadow 0.25s ease;
+}
+
+.textarea-shell.is-recording {
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.18);
+}
+
+.textarea-shell.is-transcribing {
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.2);
+}
 
 :deep(.el-textarea__inner) {
-  border-radius: 10px;
-  padding: 14px;
+  border-radius: 14px;
+  padding: 14px 16px;
   font-size: 14px;
-  line-height: 1.8;
+  line-height: 1.75;
+  color: #1e293b;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #e2e8f0;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.02);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+:deep(.el-textarea__inner:focus) {
+  background: #ffffff;
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14);
 }
 
 /* 输入操作栏 */
-
 .input-footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .input-tools {
@@ -1358,13 +1771,46 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
+.mic-btn.recording {
+  animation: mic-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes mic-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(239, 68, 68, 0);
+  }
+}
+
 .input-tip {
   font-size: 12px;
-  color: #a8abb2;
+  color: #94a3b8;
+}
+
+.submit-btn {
+  padding-left: 24px;
+  padding-right: 24px;
+  font-weight: 500;
+  background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
+  border: none;
+  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.24);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.submit-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(14, 165, 233, 0.32);
+}
+
+.submit-btn:disabled {
+  background: #cbd5e1;
+  box-shadow: none;
 }
 
 /* ==========================================
-   面试结束
+   八、面试结束区域
 ========================================== */
 
 .finished-section {
@@ -1372,35 +1818,53 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 45px 20px 55px;
+  padding: 48px 24px 56px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.finished-icon-wrap {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(34, 197, 94, 0.16) 0%, rgba(34, 197, 94, 0.04) 70%);
 }
 
 .finished-icon {
-  font-size: 58px;
-  color: #67c23a;
+  font-size: 52px;
+  color: #22c55e;
 }
 
 .finished-section h3 {
-  margin: 20px 0 8px;
+  margin: 18px 0 8px;
   font-size: 20px;
-  color: #303133;
+  color: #0f172a;
 }
 
 .finished-section p {
-  color: #909399;
+  color: #64748b;
   font-size: 14px;
-  margin-bottom: 24px;
+  margin: 0 0 24px;
 }
 
 /* ==========================================
-   移动端适配
+   九、移动端与中等屏幕适配
 ========================================== */
+
+@media (max-width: 1360px) {
+  .camera-monitor {
+    width: 196px;
+    right: 16px;
+  }
+}
 
 @media (max-width: 768px) {
   .camera-monitor {
     top: 76px;
-    right: 10px;
-    width: 160px;
+    right: 12px;
+    width: 156px;
     padding: 7px;
   }
 
@@ -1414,26 +1878,31 @@ onBeforeUnmount(() => {
     gap: 8px;
   }
 
-  .avatar-wrapper {
+  .avatar-stage {
     width: 220px;
     height: 220px;
   }
 
+  .avatar-wrapper {
+    width: 206px;
+    height: 206px;
+  }
+
   .ai-voice-panel {
-    gap: 12px;
+    gap: 10px;
+    padding: 8px 14px;
   }
 
   .answer-section {
-    padding-left: 4px;
-    padding-right: 4px;
+    padding: 20px 16px 24px;
   }
 
   .input-footer {
-    align-items: flex-start;
+    align-items: stretch;
     flex-direction: column;
   }
 
-  .input-footer > .el-button {
+  .submit-btn {
     width: 100%;
   }
 }
