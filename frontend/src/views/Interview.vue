@@ -2,6 +2,44 @@
 <template>
   <div class="interview-page">
 
+    <!-- 右上角摄像头监控：仅本地实时预览，不录制、不上传 -->
+    <div class="camera-monitor">
+      <div class="camera-monitor-header">
+        <span class="camera-monitor-title">
+          <span class="camera-live-dot" :class="{ active: cameraStream }"></span>
+          面试视频监控
+        </span>
+        <el-button
+          size="small"
+          text
+          @click="toggleCamera"
+        >
+          {{ cameraStream ? '关闭' : '开启' }}
+        </el-button>
+      </div>
+
+      <div class="camera-preview">
+        <video
+          v-if="cameraStream"
+          ref="cameraVideo"
+          class="camera-video"
+          autoplay
+          muted
+          playsinline
+        ></video>
+
+        <div v-else class="camera-placeholder">
+          <el-icon class="camera-placeholder-icon"><VideoCamera /></el-icon>
+          <span>{{ cameraStatus }}</span>
+        </div>
+      </div>
+
+      <div class="camera-monitor-footer">
+        <span>{{ cameraStream ? '摄像头已开启' : '未开启视频' }}</span>
+        <span>面试过程中请保持摄像头开启</span>
+      </div>
+    </div>
+
     <!-- 页面标题 -->
     <div class="page-header">
       <h2>AI 智能面试官</h2>
@@ -262,6 +300,7 @@
 <script setup>
 import {
   ref,
+  nextTick,
   onMounted,
   onBeforeUnmount
 } from 'vue'
@@ -275,7 +314,8 @@ import {
   VideoPlay,
   VideoPause,
   Promotion,
-  CircleCheck
+  CircleCheck,
+  VideoCamera
 } from '@element-plus/icons-vue'
 
 // ==========================================
@@ -310,6 +350,92 @@ const currentAIText = ref('')
 const ttsStatus = ref('等待 AI 提问')
 
 const avatarStatus = ref('你好，我是你的 AI 面试官')
+
+// ==========================================
+// 摄像头监控：仅本地预览，不录制、不上传
+// ==========================================
+
+const cameraVideo = ref(null)
+const cameraStream = ref(null)
+const cameraStatus = ref('等待开启摄像头')
+
+async function startCamera() {
+  if (cameraStream.value) return
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    cameraStatus.value = '当前浏览器不支持摄像头'
+    ElMessage.warning('当前浏览器不支持摄像头访问')
+    return
+  }
+
+  cameraStatus.value = '正在请求摄像头权限...'
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        width: { ideal: 640 },
+        height: { ideal: 480 },
+        facingMode: 'user'
+      },
+      audio: false
+    })
+
+    // 页面可能在权限请求期间已经离开
+    if (isUnmounting) {
+      stream.getTracks().forEach(track => track.stop())
+      return
+    }
+
+    cameraStream.value = stream
+    cameraStatus.value = '摄像头已开启'
+
+    await nextTick()
+
+    if (cameraVideo.value) {
+      cameraVideo.value.srcObject = stream
+      await cameraVideo.value.play().catch(error => {
+        console.warn('摄像头预览自动播放失败：', error)
+      })
+    }
+  } catch (error) {
+    console.error('启动摄像头失败：', error)
+
+    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+      cameraStatus.value = '摄像头权限已被拒绝'
+      ElMessage.warning('请在浏览器地址栏中允许摄像头权限，然后重新开启监控')
+    } else if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') {
+      cameraStatus.value = '未检测到摄像头设备'
+      ElMessage.warning('未检测到可用摄像头设备')
+    } else if (error.name === 'NotReadableError' || error.name === 'TrackStartError') {
+      cameraStatus.value = '摄像头可能正被其他程序占用'
+      ElMessage.warning('摄像头无法启动，请检查是否被其他程序占用')
+    } else {
+      cameraStatus.value = '摄像头启动失败'
+      ElMessage.error('摄像头启动失败，请检查浏览器权限和设备状态')
+    }
+  }
+}
+
+function stopCamera() {
+  if (cameraStream.value) {
+    cameraStream.value.getTracks().forEach(track => track.stop())
+    cameraStream.value = null
+  }
+
+  if (cameraVideo.value) {
+    cameraVideo.value.srcObject = null
+  }
+
+  cameraStatus.value = '监控已关闭'
+}
+
+function toggleCamera() {
+  if (cameraStream.value) {
+    stopCamera()
+  } else {
+    startCamera()
+  }
+}
 
 // 是否正在播放 AI 语音
 const isSpeaking = ref(false)
@@ -784,6 +910,9 @@ onMounted(() => {
 
     sessionData.value = data
 
+    // 进入有效面试会话后，自动请求摄像头权限
+    startCamera()
+
     // 获取 AI 第一条问题
     if (data.answer) {
       playAIQuestion(data.answer)
@@ -897,6 +1026,8 @@ onBeforeUnmount(() => {
 
   releaseMediaStream()
 
+  stopCamera()
+
   cleanupAudio()
 })
 </script>
@@ -911,6 +1042,99 @@ onBeforeUnmount(() => {
   max-width: 1100px;
   margin: 0 auto;
   padding-bottom: 30px;
+}
+
+/* ==========================================
+   右上角摄像头监控窗口
+========================================== */
+
+.camera-monitor {
+  position: fixed;
+  top: 92px;
+  right: 24px;
+  z-index: 1000;
+  width: 240px;
+  padding: 10px;
+  background: #ffffff;
+  border: 1px solid #e4e7ed;
+  border-radius: 12px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+}
+
+.camera-monitor-header,
+.camera-monitor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.camera-monitor-header {
+  margin-bottom: 8px;
+}
+
+.camera-monitor-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #303133;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.camera-live-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #c0c4cc;
+}
+
+.camera-live-dot.active {
+  background: #67c23a;
+  box-shadow: 0 0 0 3px rgba(103, 194, 58, 0.14);
+}
+
+.camera-preview {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #20242b;
+}
+
+.camera-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.camera-placeholder {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  box-sizing: border-box;
+  color: #dcdfe6;
+  text-align: center;
+  font-size: 12px;
+}
+
+.camera-placeholder-icon {
+  font-size: 28px;
+  color: #a8abb2;
+}
+
+.camera-monitor-footer {
+  margin-top: 8px;
+  color: #909399;
+  font-size: 10px;
 }
 
 .page-header {
@@ -1173,6 +1397,17 @@ onBeforeUnmount(() => {
 ========================================== */
 
 @media (max-width: 768px) {
+  .camera-monitor {
+    top: 76px;
+    right: 10px;
+    width: 160px;
+    padding: 7px;
+  }
+
+  .camera-monitor-footer {
+    font-size: 9px;
+  }
+
   .page-header {
     align-items: flex-start;
     flex-direction: column;
